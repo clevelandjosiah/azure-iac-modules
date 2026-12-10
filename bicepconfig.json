@@ -1,0 +1,33 @@
+{
+  "analyzers": {
+    "core": {
+      "enabled": true,
+      "rules": {
+        "no-hardcoded-env-urls": { "level": "error" },
+        "no-unused-params": { "level": "error" },
+        "no-unused-vars": { "level": "error" },
+        "no-loc-expr-outside-params": { "level": "error" },
+        "secure-parameter-default": { "level": "error" },
+        "secure-secrets-in-params": { "level": "error" },
+        "outputs-should-not-contain-secrets": { "level": "error" },
+        "use-secure-value-for-secure-inputs": { "level": "error" },
+        "use-resource-id-functions": { "level": "error" },
+        "use-stable-resource-identifiers": { "level": "error" },
+        "no-unnecessary-dependson": { "level": "warning" },
+        "prefer-interpolation": { "level": "warning" },
+        "use-safe-access": { "level": "warning" },
+        "explicit-values-for-loc-params": { "level": "warning" },
+        "use-recent-api-versions": { "level": "warning", "maxAllowedAgeInDays": 730 }
+      }
+    }
+  },
+  "moduleAliases": {
+    "br": {
+      "platform": {
+        "registry": "acriacny1ds.azurecr.io",
+        "modulePath": "bicep/modules"
+      }
+    }
+  },
+  "credentialPrecedence": ["AzureCLI", "AzurePowerShell"]
+}

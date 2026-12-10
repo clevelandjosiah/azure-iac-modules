@@ -1,0 +1,84 @@
+name: $(Build.SourceBranchName).$(Date:yyyyMMdd)$(Rev:.r)
+
+trigger:
+  branches:
+    include:
+      - main
+  tags:
+    include:
+      - bicep-*
+
+pr:
+  branches:
+    include:
+      - main
+
+variables:
+  acrName: acriacny1ds
+  bicepVersion: v0.48.1
+  publisherServiceConnection: sc-iac-publisher
+
+stages:
+  - stage: Validate
+    displayName: Validate
+    jobs:
+      - template: jobs/validate-bicep.yml
+        parameters:
+          bicepVersion: ${{ variables.bicepVersion }}
+
+  - stage: Publish
+    displayName: Publish and lock one module version
+    dependsOn: Validate
+    condition: and(succeeded(), startsWith(variables['Build.SourceBranch'], 'refs/tags/bicep-'))
+    jobs:
+      - job: publish_module
+        displayName: Publish module to the registry
+        pool:
+          vmImage: ubuntu-24.04
+        steps:
+          - checkout: self
+            fetchDepth: 1
+
+          - task: AzureCLI@2
+            displayName: Refuse existing version, publish, lock
+            inputs:
+              azureSubscription: ${{ variables.publisherServiceConnection }}
+              scriptType: bash
+              scriptLocation: inlineScript
+              inlineScript: |
+                set -euo pipefail
+                TAG="${BUILD_SOURCEBRANCH#refs/tags/}"
+                if [[ ! "$TAG" =~ ^bicep-([a-z0-9]+)-v([0-9]+\.[0-9]+\.[0-9]+)$ ]]; then
+                  echo "##vso[task.logissue type=error]Tag '$TAG' must look like bicep-<module>-v<major>.<minor>.<patch>"
+                  exit 1
+                fi
+                MODULE="${BASH_REMATCH[1]}"
+                VERSION="${BASH_REMATCH[2]}"
+                FILE="modules/bicep/${MODULE}/main.bicep"
+                REPO="bicep/modules/${MODULE}"
+                TARGET="br:$(acrName).azurecr.io/${REPO}:${VERSION}"
+                if [ ! -f "$FILE" ]; then
+                  echo "##vso[task.logissue type=error]No module found at $FILE"
+                  exit 1
+                fi
+
+                az config set bicep.use_binary_from_path=false --only-show-errors
+                az bicep install --version '$(bicepVersion)'
+
+                # Guard 1: refuse a version that already exists in the registry.
+                EXISTING="$(az acr repository show-tags --name '$(acrName)' --repository "$REPO" -o tsv 2>/dev/null || true)"
+                if grep -qx "$VERSION" <<< "$EXISTING"; then
+                  echo "##vso[task.logissue type=error]$TARGET already exists. Published versions are immutable. Bump the version and push a new tag."
+                  exit 1
+                fi
+
+                # Guard 2: no --force, so bicep publish itself also refuses to overwrite.
+                az bicep publish --file "$FILE" --target "$TARGET" \
+                  --documentation-uri "https://github.com/$(Build.Repository.Name)/tree/${TAG}/modules/bicep/${MODULE}"
+
+                # Guard 3: lock the tag so nobody can overwrite or delete it later.
+                az acr repository update --name '$(acrName)' --image "${REPO}:${VERSION}" \
+                  --write-enabled false --delete-enabled false -o none
+                az acr repository show --name '$(acrName)' --image "${REPO}:${VERSION}" \
+                  --query changeableAttributes -o jsonc
+                echo "##vso[build.addbuildtag]${MODULE}-${VERSION}"

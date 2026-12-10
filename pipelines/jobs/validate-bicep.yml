@@ -1,0 +1,31 @@
+parameters:
+  - name: bicepVersion
+    type: string
+
+jobs:
+  - job: validate_bicep
+    displayName: Lint and build Bicep modules
+    pool:
+      vmImage: ubuntu-24.04
+    steps:
+      - checkout: self
+        fetchDepth: 1
+
+      - bash: |
+          set -euo pipefail
+          # Hosted agents ship a Bicep binary on PATH; force az to use the pinned version instead.
+          az config set bicep.use_binary_from_path=false --only-show-errors
+          az bicep install --version '${{ parameters.bicepVersion }}'
+          az bicep version
+        displayName: Install pinned Bicep CLI
+
+      - bash: |
+          set -euo pipefail
+          mkdir -p out
+          for f in modules/bicep/*/main.bicep; do
+            m="$(basename "$(dirname "$f")")"
+            echo "== $m"
+            az bicep lint --file "$f"
+            az bicep build --file "$f" --outfile "out/$m.json"
+          done
+        displayName: Lint and build every module

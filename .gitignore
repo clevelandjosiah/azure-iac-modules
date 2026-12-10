@@ -1,0 +1,16 @@
+# Bicep build output
+*.json.out
+out/
+# Terraform
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+.terraform.lock.hcl
+crash.log
+# Test output
+test-results/
+*.xml
+# Editors
+.vscode/
+.idea/
