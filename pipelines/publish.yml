@@ -82,23 +82,3 @@ stages:
                 az acr repository show --name '$(acrName)' --image "${REPO}:${VERSION}" \
                   --query changeableAttributes -o jsonc
                 echo "##vso[build.addbuildtag]${MODULE}-${VERSION}"
-
-  - stage: Diag
-    displayName: TEMP registry access check
-    dependsOn: []
-    jobs:
-      - job: diag
-        pool:
-          vmImage: ubuntu-24.04
-        steps:
-          - checkout: none
-          - task: AzureCLI@2
-            displayName: Check publisher access to ACR
-            inputs:
-              azureSubscription: ${{ variables.publisherServiceConnection }}
-              scriptType: bash
-              scriptLocation: inlineScript
-              inlineScript: |
-                echo "== whoami"; az account show --query "{user:user.name, type:user.type}" -o table
-                echo "== acr token"; az acr login --name '$(acrName)' --expose-token --query loginServer -o tsv
-                echo "== list tags"; az acr repository show-tags --name '$(acrName)' --repository bicep/modules/loganalytics -o tsv || true
